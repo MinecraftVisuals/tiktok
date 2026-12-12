@@ -41,6 +41,7 @@ class App:
         self.root, self.q = root, queue.Queue()
         self.running = self.busy = False
         self.region, self.seen, self.engine, self.next = None, {}, None, 0
+        self.recent = []
         with mss.mss() as s: self.monitors = s.monitors[1:]
         root.title("TikTok Chunk Changer"); root.configure(bg=BG)
         root.option_add("*Font", "{Segoe UI} 10")
@@ -142,9 +143,13 @@ class App:
             for user, msg, block in found:
                 k = (key(user), block)
                 if k in self.seen or not self.running: continue
+                if block in self.recent:
+                    self.seen[k] = now
+                    continue
                 reply = rpc(f"PLACE {block}")
                 if reply.startswith("OK"):
                     self.seen[k] = now
+                    self.recent = (self.recent + [block])[-3:]
                     put("Username", user or "-"); put("Message", msg); put("Last block", block)
                 put("Status", reply)
                 break
