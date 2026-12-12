@@ -1,0 +1,3 @@
+{"schemaVersion":1,"id":"chunkchanger","version":"1.0.0","name":"TikTok Chunk Changer","environment":"*",
+"entrypoints":{"main":["chunkchanger.ChunkChanger"]},
+"depends":{"fabricloader":">=0.19.2","minecraft":"1.21.11","fabric-api":"*","java":">=21"}}
