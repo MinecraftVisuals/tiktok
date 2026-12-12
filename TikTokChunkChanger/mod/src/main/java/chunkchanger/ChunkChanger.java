@@ -16,13 +16,12 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 
 public class ChunkChanger implements ModInitializer {
     private static final Set<String> DENIED = Set.of("air", "cave_air", "void_air", "command_block",
@@ -31,7 +30,6 @@ public class ChunkChanger implements ModInitializer {
     private final Properties cfg = new Properties();
     private ServerSocket socket;
     private String token;
-    private Identifier pending;
     private ServerLevel undoLevel;
     private Map<BlockPos, BlockState> undo;
 
@@ -40,19 +38,17 @@ public class ChunkChanger implements ModInitializer {
         ServerLifecycleEvents.SERVER_STARTED.register(this::start);
         ServerLifecycleEvents.SERVER_STOPPING.register(s -> {
             try { if (socket != null) socket.close(); } catch (IOException ignored) {}
-            pending = null; undo = null; undoLevel = null;
+            undo = null; undoLevel = null;
         });
         CommandRegistrationCallback.EVENT.register((d, access, env) -> d.register(
             Commands.literal("chunkchanger")
-                .then(Commands.literal("confirm").executes(c -> command(c.getSource(), "confirm")))
-                .then(Commands.literal("cancel").executes(c -> command(c.getSource(), "cancel")))
-                .then(Commands.literal("undo").executes(c -> command(c.getSource(), "undo")))));
+                .then(Commands.literal("undo").executes(c -> undo(c.getSource())))));
     }
 
     private void start(MinecraftServer server) {
         try {
             Path file = FabricLoader.getInstance().getConfigDir().resolve("chunkchanger.properties");
-            cfg.putAll(Map.of("confirm", "true", "airPocket", "true", "minY", "-64", "maxY", "319", "player", ""));
+            cfg.putAll(Map.of("minY", "-64", "maxY", "319", "player", ""));
             if (Files.exists(file)) try (var in = Files.newInputStream(file)) { cfg.load(in); }
             else try (var out = Files.newOutputStream(file)) { cfg.store(out, "TikTok Chunk Changer"); }
             Path t = Path.of(System.getProperty("user.home"), ".tiktokchunkchanger", "token");
@@ -98,11 +94,6 @@ public class ChunkChanger implements ModInitializer {
         return server.submit(() -> {
             ServerPlayer player = target(server);
             if (player == null) return "ERR no player in the world";
-            if (Boolean.parseBoolean(cfg.getProperty("confirm"))) {
-                pending = id;
-                say(player, "Chat picked " + id + ". Type /chunkchanger confirm or cancel");
-                return "OK waiting for confirmation: " + id;
-            }
             replace(player, id);
             return "OK placed " + id;
         }).get(10, TimeUnit.SECONDS);
@@ -115,46 +106,29 @@ public class ChunkChanger implements ModInitializer {
             .findFirst().orElse(null);
     }
 
-    private static void say(ServerPlayer p, String text) {
-        p.sendSystemMessage(Component.literal(text));
-    }
-
-    private int command(CommandSourceStack source, String action) {
+    private int undo(CommandSourceStack source) {
         ServerPlayer p = source.getPlayer();
-        if (p == null || p != target(source.getServer())) return 0;
-        if (action.equals("confirm") && pending != null) {
-            replace(p, pending);
-            pending = null;
-        } else if (action.equals("cancel")) {
-            pending = null;
-            say(p, "Cancelled");
-        } else if (action.equals("undo") && undo != null) {
-            undo.forEach((pos, state) -> undoLevel.setBlock(pos, state, 18));
-            undo = null;
-            say(p, "Restored the last cube");
-        } else say(p, "Nothing to " + action);
+        if (p == null || p != target(source.getServer()) || undo == null) return 0;
+        undo.forEach((pos, state) -> undoLevel.setBlock(pos, state, 18));
+        undo = null;
         return 1;
     }
 
     private void replace(ServerPlayer player, Identifier id) {
         ServerLevel level = (ServerLevel) player.level();
         BlockPos feet = player.blockPosition();
-        int x0 = feet.getX() & ~15, y0 = feet.getY() & ~15, z0 = feet.getZ() & ~15;
         int low = Math.max(level.getMinY(), Integer.parseInt(cfg.getProperty("minY")));
         int high = Math.min(level.getMaxY(), Integer.parseInt(cfg.getProperty("maxY")));
-        boolean pocket = Boolean.parseBoolean(cfg.getProperty("airPocket"));
         BlockState state = BuiltInRegistries.BLOCK.getValue(id).defaultBlockState();
-        if (pocket) player.teleportTo(feet.getX() + 0.5, feet.getY(), feet.getZ() + 0.5);
         undo = new LinkedHashMap<>();
         undoLevel = level;
-        for (int x = x0; x < x0 + 16; x++)
-            for (int y = Math.max(y0, low); y <= Math.min(y0 + 15, high); y++)
-                for (int z = z0; z < z0 + 16; z++) {
-                    BlockPos pos = new BlockPos(x, y, z);
-                    undo.put(pos, level.getBlockState(pos));
-                    boolean air = pocket && x == feet.getX() && z == feet.getZ() && (y == feet.getY() || y == feet.getY() + 1);
-                    level.setBlock(pos, air ? Blocks.AIR.defaultBlockState() : state, 18);
-                }
-        say(player, "TikTok chose " + id);
+        for (BlockPos next : BlockPos.betweenClosed(feet.offset(-8, -8, -8), feet.offset(7, 7, 7))) {
+            BlockPos pos = next.immutable();
+            if (pos.getY() < low || pos.getY() > high) continue;
+            BlockState old = level.getBlockState(pos);
+            if (old.isAir() || player.getBoundingBox().intersects(new AABB(pos))) continue;
+            undo.put(pos, old);
+            level.setBlock(pos, state, 18);
+        }
     }
 }
