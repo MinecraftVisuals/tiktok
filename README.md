@@ -24,7 +24,7 @@ Installation & Setup
 
 Need Help? Watch This Video.
 
-https://www.youtube-nocookie.com/embed/nmMdoHl4uz0
+https://youtu.be/nmMdoHl4uz0
 
 Is It Safe?
 Yes the project is totally open source so you can even go through the code if you want!
