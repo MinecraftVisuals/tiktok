@@ -30,4 +30,5 @@ Quick Start
 
 Is It Safe?
 Yes the project is totally open source so you can even go through the code if you want!
+Some People Report It Being Flagged by Wacatac.B!ml which is Microsoft's machine-learning guess, which is infamous for false positives.
 https://www.virustotal.com/gui/file/9a92692dc055298311575d3719c296743a64dfb7f80f7da304b73dcd1f5dd897
