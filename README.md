@@ -27,3 +27,7 @@ Quick Start
 1. Load into a Minecraft world with the TCR mod active.
 2. Open the TikTok Chunk Changer .exe and Highlight your tiktok chat.
 3. Watch your current chunk transform as viewers type block names in chat.
+
+Is It Safe?
+Yes the project is totally open source so you can even go through the code if you want!
+https://www.virustotal.com/gui/file/9a92692dc055298311575d3719c296743a64dfb7f80f7da304b73dcd1f5dd897
